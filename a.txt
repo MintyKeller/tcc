@@ -1,0 +1,28 @@
+multitrack-studio/
+├── .gitignore
+├── README.md
+├── backend/
+│   ├── .env                  # Senha do Postgres e configurações locais
+│   ├── requirements.txt      # Dependências Python
+│   ├── uploads/              # Arquivos de áudio enviados (.mp3, .wav)
+│   └── app/
+│       ├── __init__.py
+│       ├── main.py           # Rotas FastAPI e inicialização
+│       ├── database.py       # Conexão SQLAlchemy + PostgreSQL
+│       ├── models.py         # Tabelas Project e Track
+│       └── schemas.py        # Validação de dados (Pydantic)
+└── frontend/
+    ├── .env                  # Ex: VITE_API_URL=http://localhost:8000
+    ├── index.html
+    ├── package.json
+    └── src/
+        ├── App.jsx
+        ├── main.jsx
+        ├── components/
+        │   ├── TrackRow.jsx        # Faixa individual (Mute, Solo, Pan, Waveform)
+        │   └── MetronomeTrack.jsx  # Faixa e controle do metrônomo
+        ├── pages/
+        │   ├── ProjectList.jsx     # Tela inicial estilo "Play"
+        │   └── StudioEditor.jsx    # Tela multipista com faixas sobrepostas
+        └── services/
+            └── api.js              # Chamadas HTTP para o FastAPI
