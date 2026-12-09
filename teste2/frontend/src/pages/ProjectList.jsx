@@ -145,7 +145,7 @@ export default function ProjectList({ onSelectProject }) {
             )}
             <Music size={24} color="#38bdf8" />
             <h1 style={{ margin: 0, fontSize: '22px' }}>
-              {selectedRepertorio ? `Repertório: ${selectedRepertorio.nome}` : 'Play — Repertórios'}
+              {selectedRepertorio ? `Repertório: ${selectedRepertorio.nome}` : 'editorzin'}
             </h1>
           </div>
 
