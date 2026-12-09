@@ -86,6 +86,25 @@ def update_project(
     return project
 
 
+@app.delete("/projects/{project_id}")
+def delete_project(project_id: int, db: Session = Depends(get_db)):
+    project = db.query(Project).filter(Project.id == project_id).first()
+    if not project:
+        raise HTTPException(status_code=404, detail="Projeto não encontrado")
+
+    for track in list(project.tracks):
+        if track.file_url:
+            filename = track.file_url.split("/uploads/")[-1]
+            file_path = os.path.join("uploads", filename)
+            if os.path.exists(file_path):
+                os.remove(file_path)
+        db.delete(track)
+
+    db.delete(project)
+    db.commit()
+    return {"ok": True}
+
+
 @app.post("/projects/{project_id}/tracks/")
 def upload_track(
     project_id: int,
@@ -125,3 +144,23 @@ def delete_track(track_id: int, db: Session = Depends(get_db)):
     db.delete(track)
     db.commit()
     return {"ok": True}
+
+
+@app.patch("/tracks/{track_id}")
+def rename_track(
+    track_id: int,
+    name: str = Form(...),
+    db: Session = Depends(get_db)
+):
+    track = db.query(Track).filter(Track.id == track_id).first()
+    if not track:
+        raise HTTPException(status_code=404, detail="Faixa não encontrada")
+
+    cleaned_name = name.strip()
+    if not cleaned_name:
+        raise HTTPException(status_code=400, detail="O nome da faixa não pode ser vazio")
+
+    track.name = cleaned_name
+    db.commit()
+    db.refresh(track)
+    return track

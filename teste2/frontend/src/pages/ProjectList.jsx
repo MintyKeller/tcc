@@ -1,12 +1,14 @@
 import React, { useState, useEffect } from 'react';
-import { Play, Plus, Music } from 'lucide-react';
-import { getProjects, createProject } from '../../services/api';
+import { Play, Plus, Music, HelpCircle, Trash2 } from 'lucide-react';
+import { getProjects, createProject, deleteProject } from '../../services/api';
+import ShortcutsHelpModal from '../components/ShortcutsHelpModal';
 
 export default function ProjectList({ onSelectProject }) {
   const [projects, setProjects] = useState([]);
   const [newTitle, setNewTitle] = useState('');
   const [newBpm, setNewBpm] = useState(120);
   const [newKey, setNewKey] = useState('C');
+  const [helpOpen, setHelpOpen] = useState(false);
 
   const loadProjects = async () => {
     try {
@@ -39,12 +41,48 @@ export default function ProjectList({ onSelectProject }) {
     }
   };
 
+  const handleDelete = async (projectId, projectTitle) => {
+    if (!window.confirm(`Tem certeza que deseja excluir o projeto "${projectTitle}"?`)) {
+      return;
+    }
+
+    try {
+      await deleteProject(projectId);
+      setProjects((prev) => prev.filter((p) => p.id !== projectId));
+    } catch (err) {
+      console.error(err);
+      alert('Não foi possível excluir o projeto.');
+    }
+  };
+
   return (
     <div style={{ backgroundColor: '#121214', color: '#fff', minHeight: '100vh', padding: '28px', fontFamily: 'sans-serif' }}>
       <div style={{ maxWidth: '960px', margin: '0 auto' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '24px' }}>
-          <Music size={24} color="#38bdf8" />
-          <h1 style={{ margin: 0, fontSize: '22px' }}>Play — Projetos de Áudio</h1>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', marginBottom: '24px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <Music size={24} color="#38bdf8" />
+            <h1 style={{ margin: 0, fontSize: '22px' }}>editorzinho</h1>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setHelpOpen(true)}
+            title="Ver comandos e atalhos"
+            style={{
+              width: '34px',
+              height: '34px',
+              borderRadius: '8px',
+              background: '#27272a',
+              color: '#fff',
+              border: '1px solid #3f3f46',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              cursor: 'pointer',
+            }}
+          >
+            <HelpCircle size={16} />
+          </button>
         </div>
 
         <form
@@ -140,22 +178,43 @@ export default function ProjectList({ onSelectProject }) {
                   <td style={{ padding: '12px 16px' }}>{proj.bpm}</td>
                   <td style={{ padding: '12px 16px' }}>{proj.musical_key}</td>
                   <td style={{ padding: '12px 16px' }}>
-                    <button
-                      onClick={() => onSelectProject(proj.id)}
-                      style={{
-                        background: '#27272a',
-                        color: '#fff',
-                        border: 'none',
-                        padding: '6px 12px',
-                        borderRadius: '6px',
-                        cursor: 'pointer',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '6px',
-                      }}
-                    >
-                      <Play size={14} /> Abrir Editor
-                    </button>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <button
+                        onClick={() => onSelectProject(proj.id)}
+                        style={{
+                          background: '#27272a',
+                          color: '#fff',
+                          border: 'none',
+                          padding: '6px 12px',
+                          borderRadius: '6px',
+                          cursor: 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '6px',
+                        }}
+                      >
+                        <Play size={14} /> Abrir Editor
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(proj.id, proj.title)}
+                        title="Excluir projeto"
+                        style={{
+                          background: '#27272a',
+                          color: '#ef4444',
+                          border: 'none',
+                          padding: '6px 10px',
+                          borderRadius: '6px',
+                          cursor: 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -170,6 +229,8 @@ export default function ProjectList({ onSelectProject }) {
           </table>
         </div>
       </div>
+
+      <ShortcutsHelpModal isOpen={helpOpen} onClose={() => setHelpOpen(false)} />
     </div>
   );
 }

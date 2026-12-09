@@ -20,6 +20,14 @@ export async function createProject({ title, bpm, musicalKey }) {
   return res.json();
 }
 
+export async function deleteProject(projectId) {
+  const res = await fetch(`${API_URL}/projects/${projectId}`, {
+    method: 'DELETE',
+  });
+  if (!res.ok) throw new Error('Erro ao excluir projeto');
+  return res.json();
+}
+
 export async function getProjectById(projectId) {
   const res = await fetch(`${API_URL}/projects/${projectId}`);
   if (!res.ok) throw new Error('Erro ao carregar projeto');
@@ -57,5 +65,17 @@ export async function deleteTrack(trackId) {
     method: 'DELETE',
   });
   if (!res.ok) throw new Error('Erro ao remover faixa');
+  return res.json();
+}
+
+export async function renameTrack(trackId, name) {
+  const formData = new FormData();
+  formData.append('name', name);
+
+  const res = await fetch(`${API_URL}/tracks/${trackId}`, {
+    method: 'PATCH',
+    body: formData,
+  });
+  if (!res.ok) throw new Error('Erro ao renomear faixa');
   return res.json();
 }
