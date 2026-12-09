@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import * as Tone from 'tone';
 import WaveSurfer from 'wavesurfer.js';
-import { Play, Pause, Square, Plus, ArrowLeft, Download } from 'lucide-react';
+import { Play, Pause, Square, Plus, ArrowLeft, Download, Undo2, Redo2 } from 'lucide-react';
 import TrackRow from '../components/TrackRow';
 import MetronomeTrack from '../components/MetronomeTrack';
 import TimelineRuler from '../components/TimelineRuler';
@@ -99,6 +99,14 @@ function mergeTwoBuffers(ctx, bufA, bufB) {
   return merged;
 }
 
+function cloneClipsSnapshot(clipsMap) {
+  const copy = {};
+  Object.keys(clipsMap || {}).forEach((trackId) => {
+    copy[trackId] = (clipsMap[trackId] || []).map((c) => ({ ...c }));
+  });
+  return copy;
+}
+
 export default function StudioEditor({ projectId, onBack }) {
   const [project, setProject] = useState({ title: 'Carregando...', bpm: 120, musical_key: 'C' });
   const [tracks, setTracks] = useState([]);
@@ -111,6 +119,8 @@ export default function StudioEditor({ projectId, onBack }) {
   const [metronomeOn, setMetronomeOn] = useState(true);
   const [metronomeVol, setMetronomeVol] = useState(-3);
   const [isExporting, setIsExporting] = useState(false);
+  const [canUndo, setCanUndo] = useState(false);
+  const [canRedo, setCanRedo] = useState(false);
 
   const gapFileInputRef = useRef(null);
   const pendingGapTargetRef = useRef(null);
@@ -123,6 +133,19 @@ export default function StudioEditor({ projectId, onBack }) {
   const clipboardRef = useRef(null);
   const metroSynthRef = useRef(null);
   const metroLoopRef = useRef(null);
+
+  const undoStackRef = useRef([]);
+  const redoStackRef = useRef([]);
+
+  const pushHistory = useCallback((snapshot) => {
+    undoStackRef.current.push(cloneClipsSnapshot(snapshot));
+    if (undoStackRef.current.length > 30) {
+      undoStackRef.current.shift();
+    }
+    redoStackRef.current = [];
+    setCanUndo(undoStackRef.current.length > 0);
+    setCanRedo(false);
+  }, []);
 
   const recalcTotalDuration = useCallback((clipsMap) => {
     let maxEnd = 10;
@@ -179,6 +202,32 @@ export default function StudioEditor({ projectId, onBack }) {
     },
     [syncClipAudioNode]
   );
+
+  const handleUndo = useCallback(() => {
+    if (undoStackRef.current.length === 0) return;
+    const previous = undoStackRef.current.pop();
+    redoStackRef.current.push(cloneClipsSnapshot(trackClips));
+
+    setTrackClips(previous);
+    setSelectionRange(null);
+    recalcTotalDuration(previous);
+    rebuildAllClipPlayers(tracks, previous);
+    setCanUndo(undoStackRef.current.length > 0);
+    setCanRedo(redoStackRef.current.length > 0);
+  }, [trackClips, recalcTotalDuration, rebuildAllClipPlayers, tracks]);
+
+  const handleRedo = useCallback(() => {
+    if (redoStackRef.current.length === 0) return;
+    const next = redoStackRef.current.pop();
+    undoStackRef.current.push(cloneClipsSnapshot(trackClips));
+
+    setTrackClips(next);
+    setSelectionRange(null);
+    recalcTotalDuration(next);
+    rebuildAllClipPlayers(tracks, next);
+    setCanUndo(undoStackRef.current.length > 0);
+    setCanRedo(redoStackRef.current.length > 0);
+  }, [trackClips, recalcTotalDuration, rebuildAllClipPlayers, tracks]);
 
   const initTrackFromUrl = useCallback(
     async (trackData, currentTracksList) => {
@@ -298,6 +347,8 @@ export default function StudioEditor({ projectId, onBack }) {
     const clipEnd = target.startSec + target.durationSec;
     if (splitSec <= target.startSec + 0.1 || splitSec >= clipEnd - 0.1) return;
 
+    pushHistory(trackClips);
+
     const firstDur = splitSec - target.startSec;
     const secondDur = clipEnd - splitSec;
 
@@ -340,6 +391,7 @@ export default function StudioEditor({ projectId, onBack }) {
   };
 
   const handleMoveClip = (trackId, clipId, nextStartSec) => {
+    pushHistory(trackClips);
     const list = trackClips[trackId] || [];
     const updatedList = list
       .map((c) => (c.id === clipId ? { ...c, startSec: Math.max(0, nextStartSec) } : c))
@@ -371,6 +423,8 @@ export default function StudioEditor({ projectId, onBack }) {
     }
 
     if (cutEnd <= cutStart) return;
+
+    pushHistory(trackClips);
 
     const overlapping = list.find(
       (c) => c.startSec < cutEnd && c.startSec + c.durationSec > cutStart
@@ -439,7 +493,7 @@ export default function StudioEditor({ projectId, onBack }) {
     setSelectionRange(null);
     recalcTotalDuration(nextClipsMap);
     rebuildAllClipPlayers(tracks, nextClipsMap);
-  }, [selectedTrackId, trackClips, currentTime, totalDuration, selectionRange, recalcTotalDuration, rebuildAllClipPlayers, tracks]);
+  }, [selectedTrackId, trackClips, currentTime, totalDuration, selectionRange, pushHistory, recalcTotalDuration, rebuildAllClipPlayers, tracks]);
 
   const handleCopy = useCallback(async () => {
     if (!selectedTrackId) return;
@@ -482,6 +536,8 @@ export default function StudioEditor({ projectId, onBack }) {
     if (!selectedTrackId || !clipboardRef.current) return;
     await Tone.start();
 
+    pushHistory(trackClips);
+
     const clipCopy = clipboardRef.current;
     const newClip = {
       id: `${selectedTrackId}-clip-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -498,7 +554,7 @@ export default function StudioEditor({ projectId, onBack }) {
     setTrackClips(nextClipsMap);
     recalcTotalDuration(nextClipsMap);
     rebuildAllClipPlayers(tracks, nextClipsMap);
-  }, [selectedTrackId, currentTime, trackClips, recalcTotalDuration, rebuildAllClipPlayers, tracks]);
+  }, [selectedTrackId, currentTime, trackClips, pushHistory, recalcTotalDuration, rebuildAllClipPlayers, tracks]);
 
   const handleCopyClipAt = async (trackId, clipId) => {
     await Tone.start();
@@ -522,6 +578,8 @@ export default function StudioEditor({ projectId, onBack }) {
   const handlePasteAt = async (trackId, atSec) => {
     if (!clipboardRef.current) return;
     await Tone.start();
+
+    pushHistory(trackClips);
 
     const clipCopy = clipboardRef.current;
     const newClip = {
@@ -548,6 +606,8 @@ export default function StudioEditor({ projectId, onBack }) {
     const prevClip = list.find((c) => c.id === prevClipId);
     const nextClip = list.find((c) => c.id === nextClipId);
     if (!prevClip || !nextClip) return;
+
+    pushHistory(trackClips);
 
     const mergedBuf = mergeTwoBuffers(rawCtx, prevClip.buffer, nextClip.buffer);
     const mergedClip = {
@@ -588,6 +648,8 @@ export default function StudioEditor({ projectId, onBack }) {
       const maxGapDur = Math.max(0.5, target.gapEnd - target.gapStart);
       const dur = Math.min(decoded.duration, maxGapDur);
       const clippedBuf = sliceAudioBuffer(rawCtx, decoded, 0, dur);
+
+      pushHistory(trackClips);
 
       const newClip = {
         id: `${target.trackId}-clip-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -660,7 +722,16 @@ export default function StudioEditor({ projectId, onBack }) {
 
       if (e.ctrlKey || e.metaKey) {
         const key = e.key.toLowerCase();
-        if (key === 'c') {
+        if (key === 'z' && e.shiftKey) {
+          e.preventDefault();
+          handleRedo();
+        } else if (key === 'z') {
+          e.preventDefault();
+          handleUndo();
+        } else if (key === 'y') {
+          e.preventDefault();
+          handleRedo();
+        } else if (key === 'c') {
           e.preventDefault();
           handleCopy();
         } else if (key === 'x') {
@@ -675,7 +746,7 @@ export default function StudioEditor({ projectId, onBack }) {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [togglePlay, handleCopy, handleCut, handlePaste]);
+  }, [togglePlay, handleUndo, handleRedo, handleCopy, handleCut, handlePaste]);
 
   const handleSeek = async (targetSeconds) => {
     await Tone.start();
@@ -789,6 +860,45 @@ export default function StudioEditor({ projectId, onBack }) {
           <span style={{ fontSize: '12px', color: '#a1a1aa', background: '#1e1e22', padding: '4px 8px', borderRadius: '6px' }}>
             Tom: {project.musical_key}
           </span>
+
+          <div style={{ display: 'flex', gap: '6px', marginLeft: '8px' }}>
+            <button
+              type="button"
+              onClick={handleUndo}
+              disabled={!canUndo}
+              title="Desfazer (Ctrl + Z)"
+              style={{
+                background: '#27272a',
+                color: canUndo ? '#fff' : '#52525b',
+                border: 'none',
+                padding: '7px 9px',
+                borderRadius: '8px',
+                cursor: canUndo ? 'pointer' : 'not-allowed',
+                display: 'flex',
+                alignItems: 'center',
+              }}
+            >
+              <Undo2 size={15} />
+            </button>
+            <button
+              type="button"
+              onClick={handleRedo}
+              disabled={!canRedo}
+              title="Refazer (Ctrl + Shift + Z)"
+              style={{
+                background: '#27272a',
+                color: canRedo ? '#fff' : '#52525b',
+                border: 'none',
+                padding: '7px 9px',
+                borderRadius: '8px',
+                cursor: canRedo ? 'pointer' : 'not-allowed',
+                display: 'flex',
+                alignItems: 'center',
+              }}
+            >
+              <Redo2 size={15} />
+            </button>
+          </div>
         </div>
 
         <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>

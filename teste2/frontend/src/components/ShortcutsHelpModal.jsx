@@ -47,6 +47,14 @@ export default function ShortcutsHelpModal({ isOpen, onClose }) {
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', fontSize: '13px', color: '#d4d4d8' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: '12px' }}>
+            <strong>Ctrl + Z</strong>
+            <span style={{ color: '#a1a1aa', textAlign: 'right' }}>Desfazer última edição nos blocos</span>
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: '12px' }}>
+            <strong>Ctrl + Shift + Z</strong>
+            <span style={{ color: '#a1a1aa', textAlign: 'right' }}>Refazer edição desfeita</span>
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: '12px' }}>
             <strong>Ctrl + C</strong>
             <span style={{ color: '#a1a1aa', textAlign: 'right' }}>Copiar trecho selecionado</span>
           </div>

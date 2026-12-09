@@ -7,7 +7,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy.orm import Session
 
 from .database import engine, Base, get_db
-from .models import Project, Track
+from .models import Repertorio, Project, Track
 
 # Cria as tabelas no Postgres se ainda não existirem
 Base.metadata.create_all(bind=engine)
@@ -27,6 +27,79 @@ app.add_middleware(
 app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
 
 
+# --- ROTAS DE REPERTÓRIO ---
+
+@app.get("/repertorios/")
+def list_repertorios(db: Session = Depends(get_db)):
+    repertorios = db.query(Repertorio).order_by(Repertorio.created_at.desc()).all()
+    return [
+        {
+            "id": r.id,
+            "nome": r.nome,
+            "created_at": r.created_at,
+            "total_musicas": len(r.projects),
+        }
+        for r in repertorios
+    ]
+
+
+@app.post("/repertorios/")
+def create_repertorio(
+    nome: str = Form(...),
+    db: Session = Depends(get_db)
+):
+    cleaned = nome.strip()
+    if not cleaned:
+        raise HTTPException(status_code=400, detail="O nome do repertório não pode ser vazio")
+
+    rep = Repertorio(nome=cleaned)
+    db.add(rep)
+    db.commit()
+    db.refresh(rep)
+    return {
+        "id": rep.id,
+        "nome": rep.nome,
+        "created_at": rep.created_at,
+        "total_musicas": 0,
+    }
+
+
+@app.delete("/repertorios/{repertorio_id}")
+def delete_repertorio(repertorio_id: int, db: Session = Depends(get_db)):
+    rep = db.query(Repertorio).filter(Repertorio.id == repertorio_id).first()
+    if not rep:
+        raise HTTPException(status_code=404, detail="Repertório não encontrado")
+
+    for project in list(rep.projects):
+        for track in list(project.tracks):
+            if track.file_url:
+                filename = track.file_url.split("/uploads/")[-1]
+                file_path = os.path.join("uploads", filename)
+                if os.path.exists(file_path):
+                    os.remove(file_path)
+
+    db.delete(rep)
+    db.commit()
+    return {"ok": True}
+
+
+@app.get("/repertorios/{repertorio_id}/projects/")
+def list_repertorio_projects(repertorio_id: int, db: Session = Depends(get_db)):
+    rep = db.query(Repertorio).filter(Repertorio.id == repertorio_id).first()
+    if not rep:
+        raise HTTPException(status_code=404, detail="Repertório não encontrado")
+    return {
+        "id": rep.id,
+        "nome": rep.nome,
+        "projects": db.query(Project)
+        .filter(Project.repertorio_id == repertorio_id)
+        .order_by(Project.created_at.desc())
+        .all(),
+    }
+
+
+# --- ROTAS DE PROJETOS (MÚSICAS) ---
+
 @app.get("/projects/")
 def list_projects(db: Session = Depends(get_db)):
     return db.query(Project).order_by(Project.created_at.desc()).all()
@@ -38,13 +111,15 @@ def create_project(
     bpm: int = Form(120),
     time_signature: str = Form("4/4"),
     musical_key: str = Form("C"),
+    repertorio_id: int | None = Form(None),
     db: Session = Depends(get_db)
 ):
     project = Project(
         title=title,
         bpm=bpm,
         time_signature=time_signature,
-        musical_key=musical_key
+        musical_key=musical_key,
+        repertorio_id=repertorio_id
     )
     db.add(project)
     db.commit()
@@ -63,6 +138,7 @@ def get_project(project_id: int, db: Session = Depends(get_db)):
         "bpm": project.bpm,
         "time_signature": project.time_signature,
         "musical_key": project.musical_key,
+        "repertorio_id": project.repertorio_id,
         "tracks": project.tracks
     }
 
@@ -104,6 +180,8 @@ def delete_project(project_id: int, db: Session = Depends(get_db)):
     db.commit()
     return {"ok": True}
 
+
+# --- ROTAS DE FAIXAS DE ÁUDIO ---
 
 @app.post("/projects/{project_id}/tracks/")
 def upload_track(

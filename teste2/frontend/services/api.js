@@ -1,16 +1,51 @@
 const API_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000';
 
+export async function getRepertorios() {
+  const res = await fetch(`${API_URL}/repertorios/`);
+  if (!res.ok) throw new Error('Erro ao listar repertórios');
+  return res.json();
+}
+
+export async function createRepertorio(nome) {
+  const formData = new FormData();
+  formData.append('nome', nome);
+
+  const res = await fetch(`${API_URL}/repertorios/`, {
+    method: 'POST',
+    body: formData,
+  });
+  if (!res.ok) throw new Error('Erro ao criar repertório');
+  return res.json();
+}
+
+export async function deleteRepertorio(repertorioId) {
+  const res = await fetch(`${API_URL}/repertorios/${repertorioId}`, {
+    method: 'DELETE',
+  });
+  if (!res.ok) throw new Error('Erro ao excluir repertório');
+  return res.json();
+}
+
+export async function getRepertorioProjects(repertorioId) {
+  const res = await fetch(`${API_URL}/repertorios/${repertorioId}/projects/`);
+  if (!res.ok) throw new Error('Erro ao carregar músicas do repertório');
+  return res.json();
+}
+
 export async function getProjects() {
   const res = await fetch(`${API_URL}/projects/`);
   if (!res.ok) throw new Error('Erro ao listar projetos');
   return res.json();
 }
 
-export async function createProject({ title, bpm, musicalKey }) {
+export async function createProject({ title, bpm, musicalKey, repertorioId }) {
   const formData = new FormData();
   formData.append('title', title);
   formData.append('bpm', String(bpm));
   formData.append('musical_key', musicalKey);
+  if (repertorioId != null) {
+    formData.append('repertorio_id', String(repertorioId));
+  }
 
   const res = await fetch(`${API_URL}/projects/`, {
     method: 'POST',
